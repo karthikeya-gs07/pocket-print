@@ -45,7 +45,7 @@ function setStatus(msg, kind = '') {
 function setConnected(on, name) {
   $('connectBtn').classList.toggle('on', on);
   $('connectLabel').textContent = on ? 'Disconnect' : 'Connect';
-  $('printBtn').disabled = !on;
+  $('printBtn').disabled = !on && !printer.device;
   if (on) { setStatus(`Connected to ${name}`, 'ok'); $('invite').hidden = true; }
 }
 
@@ -775,11 +775,13 @@ function packCanvas() {
     render();
   }));
 
-// Settings version 2: the sender now picks chunk size itself and paces on one schedule, so old saved
-// chunk/delay values (100 bytes, 12 ms) would only slow it down and make the motor stutter.
-if (store.get('set.version', 1) < 2) {
+// Settings version 3: reset chunk/delay (the sender paces on one schedule; a 12 ms gap only causes
+// stutter, and 180-byte chunks made the printer drop the link) and the old 80 rows/s default speed.
+if (store.get('set.version', 1) < 3) {
   localStorage.removeItem('pp.set.chunk'); localStorage.removeItem('pp.set.delay');
-  store.set('set.version', 2);
+  // Old default speed (80 rows/s) outran this printer's head on long prints: move to the new default.
+  if (String(store.get('set.speed', '')) === '80') localStorage.removeItem('pp.set.speed');
+  store.set('set.version', 3);
 }
 
 ['darkness', 'paperWidth', 'speed', 'feed', 'chunk', 'delay'].forEach(id => {
@@ -807,10 +809,10 @@ $('copyLog').addEventListener('click', async () => {
   catch { setStatus('Could not copy. Select the text and copy it by hand.', 'err'); }
 });
 
-function onDisconnected() { setStatus('Disconnected'); setConnected(false); }
+function onDisconnected() { setConnected(false); setStatus(printer.device ? 'Printer link dropped. It reconnects by itself when you print.' : 'Disconnected'); }
 
 $('connectBtn').addEventListener('click', async () => {
-  if (printer.connected) { printer.disconnect(); return; }
+  if (printer.connected) { printer.disconnect(); printer.device = null; setConnected(false); setStatus('Disconnected'); return; }
   try {
     setStatus('Looking for printer…');
     const name = await printer.connect(targetPrinter && params.get('printer') ? targetPrinter : undefined, $('showAll').checked);
@@ -833,7 +835,12 @@ $('printBtn').addEventListener('click', async () => {
   $('printBtn').disabled = true;
   try {
     await render();
-    printer.chunkSize = parseInt($('chunk').value, 10) || 180;
+    if (!printer.connected) {
+      setStatus('Reconnecting to the printer…');
+      if (!(await printer.ensureConnected())) throw new Error('could not reach the printer. Turn it on, keep it close, and tap Connect.');
+      setConnected(true, printer.device.name || 'printer');
+    }
+    printer.chunkSize = parseInt($('chunk').value, 10) || 100;
     printer.delayMs = parseInt($('delay').value, 10) || 0;
     printer.rowsPerSec = parseInt($('speed').value, 10) || 80;
     const { bits, wb, H } = packCanvas();
@@ -855,7 +862,7 @@ $('printBtn').addEventListener('click', async () => {
     setStatus('Print failed: ' + err.message, 'err');
   } finally {
     printer.endJob();
-    $('printBtn').disabled = !printer.connected;
+    $('printBtn').disabled = !printer.connected && !printer.device;
   }
 });
 

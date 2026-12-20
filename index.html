@@ -169,8 +169,8 @@
           <label class="field">Print speed
             <select id="speed">
               <option value="40">Slowest (jerky, most reliable)</option>
-              <option value="60">Slow</option>
-              <option value="80" selected>Medium</option>
+              <option value="60" selected>Medium (recommended)</option>
+              <option value="80">Faster</option>
               <option value="100">Fast</option>
               <option value="130">Fastest</option>
             </select>
@@ -179,13 +179,13 @@
             <input id="feed" type="number" inputmode="numeric" min="0" max="255" value="60" />
           </label>
           <label class="field">Chunk bytes
-            <input id="chunk" type="number" inputmode="numeric" min="20" max="512" value="180" />
+            <input id="chunk" type="number" inputmode="numeric" min="20" max="180" value="100" />
           </label>
           <label class="field">Delay ms
             <input id="delay" type="number" inputmode="numeric" min="0" max="100" value="0" />
           </label>
         </div>
-        <p class="hint">Print speed: if printing jerks or stutters, go one step faster. If a print still turns into gibberish, go one step slower and check Paper width matches your printer (A6 = 384 px). Leave Chunk bytes at 180 and Delay at 0 unless asked.</p>
+        <p class="hint">Print speed: if printing jerks or stutters, go one step faster. If a print still turns into gibberish, go one step slower and check Paper width matches your printer (A6 = 384 px). Leave Chunk bytes at 100 and Delay at 0 unless asked.</p>
         <label class="check"><input id="showAll" type="checkbox" /> Show all nearby Bluetooth devices when connecting</label>
         <p class="hint">Turn this on if your printer doesn't appear in the list.</p>
         <div class="field">

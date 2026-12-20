@@ -18,14 +18,18 @@ class PeripagePrinter {
     this.device = null;
     this.char = null;
     // How bytes reach the printer (chosen per connection in _pickMode):
-    //  'ack'  = write with response: the printer confirms every chunk, so nothing can be lost on the way.
-    //  'fast' = write without response: only used when the printer can't confirm; chunks are kept to
-    //           20 bytes, the size every Bluetooth link carries in one packet, so none get cut short.
+    //  'fast' = write without response, in 100-byte chunks. Proven on Peri-page_4661 (first real
+    //           prints, 2026-12-20). Confirmed writes kept the motor jerking, and a 180-byte confirmed
+    //           write made the printer drop the Bluetooth link, so they are only used when a printer
+    //           offers nothing else.
+    //  'ack'  = write with response, same chunk size.
     this.mode = null;
-    this.chunkSize = 180;   // max bytes per confirmed write (falls back to 20 if the printer refuses)
+    this.chunkSize = 100;   // bytes per write: what this printer's link takes in one go
     this.delayMs = 0;       // extra gap after each chunk; 0 = rely on the steady schedule only
     this.rowsPerSec = 80;   // steady send rate, close to the print head's speed; 0 = no limit
     this.leadRows = 64;     // sent up front so the printer always has something queued (no stop-start)
+    this.leadBytes = 3136;  // …but never more than this: 64 rows of A6 (384 px), which this printer takes.
+                            // On wider paper (A6+, 576 px) 64 rows would overfill its buffer at the start.
     this.paused = false;    // set when the printer asks us to wait (flow control)
     this.pauseLimitMs = 15000;  // a printer that says "wait" this long has a problem: stop cleanly
     this.notifyChars = [];
@@ -146,11 +150,11 @@ class PeripagePrinter {
     }
     // Shift the schedule by the pause, so we don't rush to "catch up" (a burst would overflow it),
     // and slow the rest of this print by 15%: the printer just told us we were ahead of its head.
+    // (Shift first, then rebase the rate, so the pause itself isn't counted as sending time.)
     if (this._job) {
-      const now = performance.now();
-      const sentRows = Math.max(0, (now - this._job.start) / 1000 * this._job.rate);
-      this._job.rate = Math.max(20, this._job.rate * 0.85);
-      this._job.start = now - sentRows / this._job.rate * 1000;
+      this._job.start += performance.now() - t0;
+      this._job.slow *= 0.85;
+      this._setRate(this._baseRate() * this._job.slow);
       this._note(`Printer asked to wait: slowing this print to ${Math.round(this._job.rate)} rows/s`);
     }
   }
@@ -159,33 +163,44 @@ class PeripagePrinter {
     if (this.device && this.device.gatt.connected) this.device.gatt.disconnect();
   }
 
-  // Pick how to send: confirmed writes whenever the printer offers them.
+  // Pick how to send. Unconfirmed writes keep the head fed smoothly; the steady schedule, the head
+  // start and the printer's own "wait" signal keep it from overflowing.
   _pickMode() {
     const p = this.char.properties;
-    if (p.write) { this.mode = 'ack'; this._chunk = Math.max(20, Math.min(512, this.chunkSize | 0)); }
-    else { this.mode = 'fast'; this._chunk = 20; }
+    this.mode = p.writeWithoutResponse ? 'fast' : 'ack';
+    this._chunk = Math.max(20, Math.min(180, this.chunkSize | 0));
     this._note(`Sending ${this.mode === 'ack' ? 'confirmed' : 'unconfirmed'} chunks of ${this._chunk} bytes`);
   }
 
   async _writeChunk(part) {
-    if (!this.connected) throw new Error('The printer disconnected during the print. Reconnect and print again.');
-    if (this.mode === 'ack') {
-      try { await this.char.writeValueWithResponse(part); return; }
-      catch (e) {
-        if (!this.connected) throw new Error('The printer disconnected during the print. Reconnect and print again.');
-        // Some printers can't take a long confirmed write. The failed write was rejected as a whole,
-        // so it is safe to resend the same bytes in smaller pieces.
-        if (this._chunk > 20) {
-          this._note(`Long confirmed writes refused (${e.message}); switching to 20-byte chunks`);
-          this._chunk = 20;
-          if (this.char.properties.writeWithoutResponse) this.mode = 'fast';
-          for (let i = 0; i < part.length; i += 20) await this._writeChunk(part.subarray(i, i + 20));
-          return;
-        }
-        throw e;
-      }
+    const lost = () => new Error('The printer disconnected during the print, so it was stopped before it could print gibberish. Make sure the printer is on and close by, then print again (it reconnects by itself).');
+    if (!this.connected) throw lost();
+    try {
+      if (this.mode === 'ack') await this.char.writeValueWithResponse(part);
+      else await this.char.writeValueWithoutResponse(part);
+    } catch (e) {
+      if (!this.connected || /disconnected|not connected/i.test(e.message)) throw lost();
+      throw e;
     }
-    await this.char.writeValueWithoutResponse(part);
+  }
+
+  // The printer drops an idle Bluetooth link after a while (or when it goes to sleep). Before a
+  // print, bring the link back to the same printer without asking the user to pick it again.
+  async ensureConnected() {
+    if (this.connected) return true;
+    if (!this.device) return false;
+    this._note('Link was down: reconnecting before printing…');
+    try { await this._attach(this.device); return this.connected; }
+    catch (e) { this._note('Reconnect failed: ' + e.message); return false; }
+  }
+
+  // Change the send rate mid-job without a jump: keep the rows already "due" where they are.
+  _setRate(rate) {
+    const job = this._job; if (!job) return;
+    const now = performance.now();
+    const due = Math.max(0, (now - job.start) / 1000 * job.rate);
+    job.rate = Math.max(20, rate);
+    job.start = now - due / job.rate * 1000;
   }
 
   // Send bytes. `rows` = how many printed rows these bytes make (0 for commands). The bytes are
@@ -201,7 +216,7 @@ class PeripagePrinter {
       const part = data.subarray(i, i + this._chunk);
       if (job && this.rowsPerSec > 0) {
         const sent = rows0 + rows * (i / data.length);          // rows already handed over
-        const due = job.start + Math.max(0, sent - this.leadRows) / job.rate * 1000;
+        const due = job.start + Math.max(0, sent - (job.lead ?? this.leadRows)) / job.rate * 1000;
         const wait = due - performance.now();
         if (wait > 1) await sleep(wait);
       }
@@ -213,7 +228,14 @@ class PeripagePrinter {
   }
 
   reset() { return this._write([0x10, 0xff, 0xfe, 0x01, ...new Array(12).fill(0)]); }
-  setDarkness(level) { return this._write([0x10, 0xff, 0x10, 0x00, Math.max(0, Math.min(2, level))]); }
+  // Darker printing heats each line for longer, so the head moves more slowly: send slower on Dark
+  // (assumed 25% slower; Light and Normal are treated alike). Changes mid-job (the test grid) too.
+  async setDarkness(level) {
+    this._dark = Math.max(0, Math.min(2, level));
+    await this._write([0x10, 0xff, 0x10, 0x00, this._dark]);
+    if (this._job) this._setRate(this._baseRate() * this._job.slow);
+  }
+  _baseRate() { return (this.rowsPerSec || 1) * (this._dark === 2 ? 0.75 : 1); }
 
   async feed(lines) {
     let n = lines;
@@ -230,7 +252,7 @@ class PeripagePrinter {
   // So: send a head start (leadRows), then the image at a steady rate close to the print speed.
   // Call once per print so pacing runs continuously across several printRaster calls
   // (e.g. the test grid, which changes darkness between bands).
-  beginJob() { this._job = { start: performance.now(), rows: 0, rate: this.rowsPerSec || 1 }; }
+  beginJob() { this._job = { start: performance.now(), rows: 0, rate: this._baseRate(), slow: 1 }; }
   endJob() { this._job = null; }
 
   async printRaster(bits, widthBytes, height, onProgress) {
@@ -238,6 +260,7 @@ class PeripagePrinter {
     if (bits.length < widthBytes * height) throw new Error('Image data is shorter than its size says, so it was not sent.');
     const ROWS = 8;   // small, self-contained bands: each carries its own size header
     if (!this._job) this.beginJob();
+    this._job.lead = Math.min(this.leadRows, Math.floor(this.leadBytes / (widthBytes + 1)));
     for (let y = 0; y < height; y += ROWS) {
       const h = Math.min(ROWS, height - y);
       const header = [0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, widthBytes >> 8, h & 0xff, h >> 8];
