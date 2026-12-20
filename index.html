@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pocket Print</title>
+  <meta name="theme-color" content="#1c1b19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="bar">
+    <h1>Pocket Print</h1>
+    <div class="bar-actions">
+      <button id="testBtn" class="pill ghost">Test print</button>
+      <button id="connectBtn" class="pill" aria-describedby="status">
+      <span class="dot" aria-hidden="true"></span><span id="connectLabel">Connect</span>
+      </button>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status">Not connected</p>
+  <p id="support" class="notice warn" hidden></p>
+  <p id="invite" class="notice" hidden></p>
+
+  <main class="layout">
+    <section class="preview-card" aria-label="Preview">
+      <div class="paper"><canvas id="preview"></canvas></div>
+    </section>
+
+    <section class="controls">
+      <div id="tabs" class="tabs" role="tablist">
+        <button class="tab active" data-tab="text" role="tab" aria-selected="true">Text</button>
+        <button class="tab" data-tab="image" role="tab" aria-selected="false">Image</button>
+        <button class="tab" data-tab="template" role="tab" aria-selected="false">Template</button>
+        <button class="tab" data-tab="qr" role="tab" aria-selected="false">QR</button>
+      </div>
+
+      <!-- TEXT -->
+      <div class="pane" data-pane="text">
+        <label class="field">Text to print
+          <textarea id="textInput" rows="5">Hello from my own app!</textarea>
+        </label>
+        <label class="field">Size <output id="fontSizeOut">32</output>
+          <input id="fontSize" type="range" min="14" max="96" value="32" />
+        </label>
+        <div class="grid2">
+          <label class="field">Align
+            <select id="align">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label class="field">Font
+            <select id="font">
+              <option value="system-ui, sans-serif">Sans</option>
+              <option value="Georgia, serif">Serif</option>
+              <option value="ui-monospace, Menlo, monospace">Mono</option>
+            </select>
+          </label>
+        </div>
+        <label class="check"><input id="bold" type="checkbox" /> Bold</label>
+        <label class="field">Texture
+          <select id="textEffect" data-texture="threshold"></select>
+        </label>
+        <label class="check"><input id="shadow" type="checkbox" /> Drop shadow</label>
+        <label class="field" id="shadowStrengthRow" hidden>Shadow intensity <output id="shadowOut">50%</output>
+          <input id="shadowStrength" type="range" min="10" max="100" value="50" />
+        </label>
+      </div>
+
+      <!-- IMAGE -->
+      <div class="pane" data-pane="image" hidden>
+        <label class="field">Image
+          <input id="imageInput" type="file" accept="image/*" />
+        </label>
+        <label class="field">Brightness
+          <input id="brightness" type="range" min="-100" max="100" value="0" />
+        </label>
+        <label class="field">Texture
+          <select id="imgEffect" data-texture="diffusion"></select>
+        </label>
+        <label class="check"><input id="invert" type="checkbox" /> Invert</label>
+      </div>
+
+      <!-- TEMPLATE -->
+      <div class="pane" data-pane="template" hidden>
+        <!-- Step 1: pick -->
+        <div id="tplPick" class="pane">
+          <div class="pane-head">
+            <h2>Choose a template</h2>
+            <label class="btn file-btn">Import from Figma
+              <input id="templateImport" type="file" accept=".svg,image/svg+xml" multiple />
+            </label>
+          </div>
+          <div id="tplGrid" class="tpl-grid"></div>
+          <p class="hint">To make your own: design a 384&nbsp;px wide frame in Figma and export it as SVG. TEMPLATES.md explains how.</p>
+        </div>
+        <!-- Step 2: options for the chosen template -->
+        <div id="tplEdit" class="pane" hidden>
+          <div class="pane-head">
+            <button id="tplBack" class="btn ghost small">&larr; All templates</button>
+            <h2 id="tplName"></h2>
+          </div>
+          <div id="tplOptions" class="fields"></div>
+          <div id="tplFields" class="fields"></div>
+          <label class="field">Texture
+            <select id="tplEffect" data-texture="threshold"></select>
+          </label>
+          <button id="templateDelete" class="btn ghost danger" hidden>Remove from this device</button>
+        </div>
+      </div>
+
+      <!-- TEST PRINT -->
+      <div class="pane" data-pane="test" hidden>
+        <div class="pane-head">
+          <button id="testBack" class="btn ghost small">&larr; Back</button>
+          <h2>Test print</h2>
+        </div>
+        <p class="hint">Prints a grid of the textures you pick, once for each darkness level. Choose the one you like, then set it in the Texture menus and under Printer settings.</p>
+        <label class="field">Layout
+          <select id="testCols">
+            <option value="3">3 columns (compact)</option>
+            <option value="2">2 columns (bigger samples)</option>
+          </select>
+        </label>
+        <div class="field"><span>Textures to include</span><div id="testTextures" class="chips"></div></div>
+        <label class="check"><input id="testBrightness" type="checkbox" /> Also try 3 brightness levels (3&times; longer print)</label>
+      </div>
+
+      <!-- QR -->
+      <div class="pane" data-pane="qr" hidden>
+        <button id="phoneQrBtn" class="btn">Make a "connect my phone" QR</button>
+        <label class="field">Link or text
+          <textarea id="qrText" rows="3">https://example.com</textarea>
+        </label>
+        <label class="field">Caption (optional)
+          <input id="qrCaption" type="text" placeholder="Shown under the code" />
+        </label>
+        <label class="field">QR size <output id="qrSizeOut">70%</output>
+          <input id="qrSize" type="range" min="30" max="100" value="70" />
+        </label>
+        <label class="field">This app's web address (used in the phone QR)
+          <input id="appUrl" type="url" inputmode="url" />
+        </label>
+        <p id="appUrlWarn" class="hint warn-text" hidden>This address only works on this computer. Host the app online (HTTPS) so your phone can open it.</p>
+      </div>
+
+      <details class="settings">
+        <summary>Printer settings</summary>
+        <div class="grid2">
+          <label class="field">Darkness
+            <select id="darkness">
+              <option value="0">Light</option>
+              <option value="1" selected>Normal</option>
+              <option value="2">Dark</option>
+            </select>
+          </label>
+          <label class="field">Paper width
+            <select id="paperWidth">
+              <option value="384" selected>384 px (A6)</option>
+              <option value="576">576 px (A6+)</option>
+            </select>
+          </label>
+          <label class="field">Print speed
+            <select id="speed">
+              <option value="40">Slowest (jerky, most reliable)</option>
+              <option value="60">Slow</option>
+              <option value="80" selected>Medium</option>
+              <option value="100">Fast</option>
+              <option value="130">Fastest</option>
+            </select>
+          </label>
+          <label class="field">Feed after (lines)
+            <input id="feed" type="number" inputmode="numeric" min="0" max="255" value="60" />
+          </label>
+          <label class="field">Chunk bytes
+            <input id="chunk" type="number" inputmode="numeric" min="20" max="512" value="180" />
+          </label>
+          <label class="field">Delay ms
+            <input id="delay" type="number" inputmode="numeric" min="0" max="100" value="0" />
+          </label>
+        </div>
+        <p class="hint">Print speed: if printing jerks or stutters, go one step faster. If a print still turns into gibberish, go one step slower and check Paper width matches your printer (A6 = 384 px). Leave Chunk bytes at 180 and Delay at 0 unless asked.</p>
+        <label class="check"><input id="showAll" type="checkbox" /> Show all nearby Bluetooth devices when connecting</label>
+        <p class="hint">Turn this on if your printer doesn't appear in the list.</p>
+        <div class="field">
+          <span>Connection details</span>
+          <pre id="connLog" class="log">Not connected yet.</pre>
+          <button id="copyLog" class="btn ghost small" type="button">Copy details</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div class="printbar">
+    <button id="printBtn" class="btn primary" disabled>Print</button>
+  </div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="printer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<svg width="384" height="230" viewBox="0 0 384 230" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="384" height="230" fill="white"/>
+<g id="opt_header">
+<rect x="0" y="0" width="384" height="56" fill="black"/>
+<text fill="white" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="bold" letter-spacing="4"><tspan x="20" y="38">NOTE</tspan></text>
+<text fill="white" font-family="Helvetica, Arial, sans-serif" font-size="18" text-anchor="end"><tspan x="364" y="36">{{date}}</tspan></text>
+</g>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold"><tspan x="20" y="110">{{title}}</tspan></text>
+<g id="repeat_line">
+<rect x="0" y="128" width="384" height="34" fill="white"/>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="22"><tspan x="20" y="152">{{line}}</tspan></text>
+</g>
+<g id="opt_footer">
+<line x1="20" y1="184" x2="364" y2="184" stroke="black" stroke-width="2" stroke-dasharray="6 6"/>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="16"><tspan x="20" y="212">{{time}}</tspan></text>
+</g>
+</svg>

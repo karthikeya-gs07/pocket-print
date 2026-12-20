@@ -1,0 +1,5 @@
+[
+  { "name": "Note", "file": "note.svg" },
+  { "name": "To-do list", "file": "todo.svg" },
+  { "name": "Label with QR", "file": "link-label.svg" }
+]

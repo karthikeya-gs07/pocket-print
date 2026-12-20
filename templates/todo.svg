@@ -1,0 +1,15 @@
+<svg width="384" height="206" viewBox="0 0 384 206" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="384" height="206" fill="white"/>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="bold"><tspan x="20" y="48">{{title}}</tspan></text>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="18"><tspan x="20" y="76">{{date}}</tspan></text>
+<rect x="20" y="92" width="344" height="3" fill="black"/>
+<g id="repeat_task">
+<rect x="0" y="108" width="384" height="44" fill="white"/>
+<rect x="22" y="119" width="22" height="22" stroke="black" stroke-width="3"/>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="22"><tspan x="58" y="138">{{task}}</tspan></text>
+</g>
+<g id="opt_footer">
+<line x1="20" y1="168" x2="364" y2="168" stroke="black" stroke-width="2" stroke-dasharray="6 6"/>
+<text fill="black" font-family="Helvetica, Arial, sans-serif" font-size="16"><tspan x="20" y="194">{{footer}}</tspan></text>
+</g>
+</svg>
