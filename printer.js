@@ -13,6 +13,10 @@ const CANDIDATE_SERVICES = [
   '0000fe59-0000-1000-8000-00805f9b34fb',
 ];
 
+// Bluetooth: the browser's Web Bluetooth, or in the iPhone app the native bridge (native-ble.js),
+// which has the same shape.
+const bt = () => window.nativeBluetooth || navigator.bluetooth;
+
 class PeripagePrinter {
   constructor() {
     this.device = null;
@@ -60,15 +64,15 @@ class PeripagePrinter {
             : [{ namePrefix: 'Peri' }, { namePrefix: 'peri' }, { namePrefix: 'PERI' }],
           optionalServices: CANDIDATE_SERVICES,
         };
-    const device = await navigator.bluetooth.requestDevice(opts);
+    const device = await bt().requestDevice(opts);
     return this._attach(device);
   }
 
   // Reconnect without the chooser to a printer this browser was allowed before.
   // Only works where the browser supports getDevices(); returns null otherwise.
   async reconnect(name) {
-    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
-    const devices = await navigator.bluetooth.getDevices();
+    if (!bt() || !bt().getDevices) return null;
+    const devices = await bt().getDevices();
     const device = devices.find(d => !name || d.name === name);
     if (!device) return null;
     return this._attach(device);
@@ -169,6 +173,9 @@ class PeripagePrinter {
     const p = this.char.properties;
     this.mode = p.writeWithoutResponse ? 'fast' : 'ack';
     this._chunk = Math.max(20, Math.min(180, this.chunkSize | 0));
+    // In the iPhone app the link's real packet size is known: never send an unconfirmed write larger
+    // than one packet (iOS would cut it short and the print would turn to gibberish).
+    if (this.mode === 'fast' && this.char.maxWriteWithoutResponse) this._chunk = Math.min(this._chunk, this.char.maxWriteWithoutResponse);
     this._note(`Sending ${this.mode === 'ack' ? 'confirmed' : 'unconfirmed'} chunks of ${this._chunk} bytes`);
   }
 

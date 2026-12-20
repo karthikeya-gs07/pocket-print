@@ -27,11 +27,14 @@ if (params.get('printer')) {
 
 // ============ capability check ============
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-if (!('bluetooth' in navigator)) {
+// Inside the iPhone app, Bluetooth comes from the native bridge (native-ble.js).
+const isNativeApp = !!window.nativeBluetooth;
+const hasBluetooth = isNativeApp || 'bluetooth' in navigator;
+if (!hasBluetooth) {
   const s = $('support');
   s.hidden = false;
   s.textContent = isIOS
-    ? 'iPhone browsers (Safari, Chrome, home-screen apps) cannot use Bluetooth. Open this page in the free "Bluefy" browser app to print from your iPhone. You can still design and preview here.'
+    ? 'iPhone browsers (Safari, Chrome, home-screen apps) cannot use Bluetooth. Use the Pocket Print iPhone app to print. You can still design and preview here.'
     : 'This browser cannot use Bluetooth. Use Chrome or Edge on Android, Mac or Windows.';
   $('connectBtn').disabled = true;
 }
@@ -821,6 +824,15 @@ $('connectBtn').addEventListener('click', async () => {
     store.set('printerName', name);
     setConnected(true, name);
   } catch (err) {
+    // iPhone app (native Bluetooth plugin): its errors are plain messages.
+    if (isNativeApp) {
+      const m = String(err && err.message || err);
+      setStatus(/cancel/i.test(m) ? 'No printer picked. Turn the printer on, keep it close, and tap Connect again.'
+        : /not enabled|disabled|powered off|off/i.test(m) ? 'Bluetooth is off. Turn it on in Control Center or Settings, then tap Connect.'
+        : /permission|unauthori[sz]ed|denied/i.test(m) ? 'Pocket Print is not allowed to use Bluetooth. Open Settings → Pocket Print → turn on Bluetooth.'
+        : 'Could not connect: ' + m, 'err');
+      return;
+    }
     if (err.name === 'NotFoundError') {
       setStatus(/cancel/i.test(err.message)
         ? 'No printer picked. If it wasn\'t in the list: forget it in Bluetooth settings, restart it, or turn on "Show all nearby Bluetooth devices" in Printer settings.'
@@ -873,7 +885,7 @@ $('printBtn').addEventListener('click', async () => {
   if (savedTpl && templates.some(t => t.id === savedTpl)) openTemplate(savedTpl);
   showTab(store.get('tab', 'text'));
   // Try a silent reconnect to the last printer (supported in some Chrome versions).
-  if ('bluetooth' in navigator && targetPrinter) {
+  if (hasBluetooth && targetPrinter) {
     try {
       const name = await printer.reconnect(targetPrinter);
       if (name) { printer.device.addEventListener('gattserverdisconnected', onDisconnected); setConnected(true, name); }
@@ -881,4 +893,4 @@ $('printBtn').addEventListener('click', async () => {
   }
 })();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !isNativeApp) navigator.serviceWorker.register('sw.js').catch(() => {});

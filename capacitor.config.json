@@ -1,0 +1,18 @@
+{
+  "appId": "com.karthikeyags.pocketprint",
+  "appName": "Pocket Print",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Looking for your printer…",
+        "cancel": "Cancel",
+        "availableDevices": "Printers nearby",
+        "noDeviceFound": "No printer found. Turn it on and keep it close."
+      }
+    }
+  }
+}
